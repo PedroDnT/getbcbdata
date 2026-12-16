@@ -72,7 +72,10 @@ query_api <- function(id, series_name, first_date, last_date, format_data,
                       use_memoise, cache_path,
                       cache_max_age = gbcbd_get_default_cache_max_age(),
                       last_n = NULL,
-                      max_retries = 3L) {
+                      max_retries = 3L,
+                      resample = NULL,
+                      agg = 'last',
+                      transform = NULL) {
 
   if (!be_quiet) {
     if (!is.null(last_n)) {
@@ -80,6 +83,12 @@ query_api <- function(id, series_name, first_date, last_date, format_data,
     } else {
       cli::cli_alert_info("Fetching {series_name} [id={id}] | {first_date} -> {last_date}")
     }
+  }
+
+  # A last_n URL holds no date, so a cached reply would never show new
+  # observations. Always ask the API for the latest values.
+  if (!is.null(last_n)) {
+    use_memoise <- FALSE
   }
 
   fct_JSON <- gbcbd_get_JSON_fct(use_memoise = use_memoise,
@@ -168,6 +177,12 @@ query_api <- function(id, series_name, first_date, last_date, format_data,
       df <- df[seq_len(last_n), ]
     }
     df <- df[order(df$ref_date), ]
+  }
+
+  # optional resampling and derived transformation (long data, one series)
+  if (!is.null(resample) || !is.null(transform)) {
+    df <- gbcbd_transform_long(df, resample = resample, agg = agg,
+                               transform = transform)
   }
 
   # change format

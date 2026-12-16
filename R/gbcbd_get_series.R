@@ -31,6 +31,23 @@
 #'   \code{getOption('GetBCBData.cache_path')} or a temporary directory.
 #' @param cache_max_age Maximum age of cached entries in seconds. Defaults to
 #'   \code{getOption('GetBCBData.cache_max_age', Inf)}.
+#' @param resample Optional frequency conversion applied to each series:
+#'   \code{'monthly'}, \code{'quarterly'} or \code{'annual'}. Each period is
+#'   dated on its first day. Use it to align daily and monthly series.
+#' @param agg Aggregation used with \code{resample}: \code{'last'} (default,
+#'   end-of-period value), \code{'mean'}, \code{'sum'}, or \code{'compound'}
+#'   (compounds percentage rates, e.g. daily Selic or monthly IPCA, as
+#'   \code{(prod(1 + x/100) - 1) * 100}).
+#' @param transform Optional derived series, applied after \code{resample}:
+#'   \code{'diff'} (change from the previous observation), \code{'pct_change'}
+#'   (percent change from the previous observation), \code{'yoy'} (percent
+#'   change against the observation nearest to one year earlier, within 15
+#'   days), \code{'acc12m'} (compounded percentage rate over the last 12
+#'   observations; use it with monthly rates such as IPCA, id 433), or
+#'   \code{'index100'} (first observation rebased to 100). Dates where the
+#'   transformation is not defined (e.g. the first 11 for \code{'acc12m'})
+#'   are dropped. With \code{last_n}, the transformation uses only the
+#'   fetched observations.
 #' @param do_parallel Logical for parallel data importation - FALSE (default).
 #'   Requires the suggested packages \code{future}, \code{furrr}, and
 #'   \code{parallelly}.
@@ -56,6 +73,11 @@
 #'
 #' # Pipe directly from gbcbd_common_series() or gbcbd_search_series()
 #' df_infl <- gbcbd_get_series(gbcbd_common_series('inflation'), last_n = 12)
+#'
+#' # IPCA accumulated over 12 months, and monthly compounded Selic next to it
+#' df_12m <- gbcbd_get_series(c('IPCA 12m' = 433), transform = 'acc12m')
+#' df_selic_m <- gbcbd_get_series(c('Selic' = 11), resample = 'monthly',
+#'                                agg = 'compound')
 #' }
 gbcbd_get_series <- function(id,
                              first_date = Sys.Date() - 5*365,
@@ -66,6 +88,9 @@ gbcbd_get_series <- function(id,
                              use_memoise = TRUE,
                              cache_path = gbcbd_get_default_cache_folder(),
                              cache_max_age = gbcbd_get_default_cache_max_age(),
+                             resample = NULL,
+                             agg = 'last',
+                             transform = NULL,
                              do_parallel = FALSE,
                              first.date = NULL,
                              last.date = NULL,
@@ -99,6 +124,8 @@ gbcbd_get_series <- function(id,
   last_date <- args$last_date
   last_n <- args$last_n
 
+  gbcbd_check_transform_args(resample, agg, transform)
+
   # check for internet connection
   gbcbd_test_internet()
 
@@ -112,7 +139,10 @@ gbcbd_get_series <- function(id,
                   be_quiet = be_quiet,
                   use_memoise = use_memoise,
                   cache_path = cache_path,
-                  cache_max_age = cache_max_age)
+                  cache_max_age = cache_max_age,
+                  resample = list(resample),
+                  agg = agg,
+                  transform = list(transform))
 
   if (!do_parallel) {
     my_l <- purrr::pmap(.l = my_args,
@@ -178,7 +208,10 @@ gbcbd_get_single_series <- function(id,
                                     be_quiet = FALSE,
                                     use_memoise = TRUE,
                                     cache_path = gbcbd_get_default_cache_folder(),
-                                    cache_max_age = gbcbd_get_default_cache_max_age()) {
+                                    cache_max_age = gbcbd_get_default_cache_max_age(),
+                                    resample = NULL,
+                                    agg = 'last',
+                                    transform = NULL) {
 
   df_all <- query_api(id = id,
                       series_name = series_name,
@@ -189,7 +222,10 @@ gbcbd_get_single_series <- function(id,
                       use_memoise = use_memoise,
                       cache_path = cache_path,
                       cache_max_age = cache_max_age,
-                      last_n = last_n)
+                      last_n = last_n,
+                      resample = resample,
+                      agg = agg,
+                      transform = transform)
 
   if (!be_quiet && !isTRUE(attr(df_all, 'fetch_failed'))) {
     n_rows <- nrow(df_all)

@@ -318,9 +318,9 @@ test_that("gbcbd_cache_info, gbcbd_clear_cache, options, and cache_max_age work"
   on.exit(options(old_opt), add = TRUE)
   expect_equal(gbcbd_get_default_cache_folder(), tmp_cache)
 
-  # First call populates cache; second hits cache
-  df1 <- gbcbd_get_series(c(Selic = 432), last_n = 1, use_memoise = TRUE, be_quiet = TRUE)
-  df2 <- gbcbd_get_series(c(Selic = 432), last_n = 1, use_memoise = TRUE, be_quiet = TRUE)
+  # First call populates cache; second hits cache (date range: last_n never caches)
+  df1 <- gbcbd_get_series(c(Selic = 432), first_date = "2025-01-01", last_date = "2025-01-31", use_memoise = TRUE, be_quiet = TRUE)
+  df2 <- gbcbd_get_series(c(Selic = 432), first_date = "2025-01-01", last_date = "2025-01-31", use_memoise = TRUE, be_quiet = TRUE)
   expect_equal(calls, 1L)
   expect_equal(df1$value, df2$value)
 
@@ -334,16 +334,16 @@ test_that("gbcbd_cache_info, gbcbd_clear_cache, options, and cache_max_age work"
   expect_gte(n_removed, 1L)
   expect_false(gbcbd_cache_info(tmp_cache)$exists)
 
-  df3 <- gbcbd_get_series(c(Selic = 432), last_n = 1, use_memoise = TRUE, be_quiet = TRUE)
+  df3 <- gbcbd_get_series(c(Selic = 432), first_date = "2025-01-01", last_date = "2025-01-31", use_memoise = TRUE, be_quiet = TRUE)
   expect_equal(calls, 2L)
 
   # TTL expiration via cache_max_age
   gbcbd_clear_cache(tmp_cache, be_quiet = TRUE)
-  df_ttl1 <- gbcbd_get_series(c(Selic = 432), last_n = 1, use_memoise = TRUE,
+  df_ttl1 <- gbcbd_get_series(c(Selic = 432), first_date = "2025-01-01", last_date = "2025-01-31", use_memoise = TRUE,
                               cache_max_age = 0.5, be_quiet = TRUE)
   expect_equal(calls, 3L)
   Sys.sleep(0.7)
-  df_ttl2 <- gbcbd_get_series(c(Selic = 432), last_n = 1, use_memoise = TRUE,
+  df_ttl2 <- gbcbd_get_series(c(Selic = 432), first_date = "2025-01-01", last_date = "2025-01-31", use_memoise = TRUE,
                               cache_max_age = 0.5, be_quiet = TRUE)
   expect_equal(calls, 4L)
 })
