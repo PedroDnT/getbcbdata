@@ -1,3 +1,8 @@
+## Development version
+
+- added `resample` (`'monthly'`, `'quarterly'`, `'annual'`), `agg` (`'last'`, `'mean'`, `'sum'`, `'compound'`) and `transform` (`'diff'`, `'pct_change'`, `'yoy'`, `'acc12m'`, `'index100'`) arguments to `gbcbd_get_series()`, e.g. IPCA accumulated over 12 months with `gbcbd_get_series(433, transform = 'acc12m')`
+- fixed `last_n` returning stale data: its OData URL holds no date, so a memoised reply never expired (forever with the default `cache_max_age = Inf`). `last_n` requests now always skip the cache
+
 ## Version 0.9.7  (2026-12-15)
 
 - added `gbcbd_get_metadata()` to fetch BCB-SGS series metadata by ID without downloading observations
