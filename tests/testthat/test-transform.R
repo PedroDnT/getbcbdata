@@ -137,3 +137,80 @@ test_that("last_n bypasses the cache so new observations show up", {
   expect_equal(df2$ref_date, as.Date("2025-01-12"))
   expect_false(identical(df1$ref_date, df2$ref_date))
 })
+
+# --- period series (TR/TBF): DataFim -----------------------------------------
+
+tr_mock <- function() {
+  function(url, timeout = 30) {
+    make_json_resp_tr(list(
+      value = data.frame(
+        CodigoSerie = 226L,
+        Data = c("2026-06-30", "2026-07-01", "2026-07-01", "2026-07-02"),
+        DataFim = c("2026-07-30", "2026-07-31", "2026-08-01", "2026-08-02"),
+        Valor = c(0.1711, 0.1711, 0.1729, 0.1710)
+      )
+    ))
+  }
+}
+
+test_that("long format keeps every TR period with ref_date_end", {
+  local_mocked_bindings(
+    gbcbd_test_internet = function() invisible(TRUE),
+    gbcbd_http_fetch_raw = tr_mock()
+  )
+
+  df <- gbcbd_get_series(c(TR = 226), first_date = "2026-06-30",
+                         last_date = "2026-07-02",
+                         use_memoise = FALSE, be_quiet = TRUE)
+  expect_equal(nrow(df), 4L)
+  expect_true("ref_date_end" %in% names(df))
+  jul1 <- df[df$ref_date == as.Date("2026-07-01"), ]
+  expect_equal(sort(jul1$value), c(0.1711, 0.1729))
+  expect_equal(sort(jul1$ref_date_end), as.Date(c("2026-07-31", "2026-08-01")))
+})
+
+test_that("equal values on different periods are not merged", {
+  local_mocked_bindings(
+    gbcbd_test_internet = function() invisible(TRUE),
+    gbcbd_http_fetch_raw = function(url, timeout = 30) {
+      make_json_resp_tr(list(value = data.frame(
+        CodigoSerie = 226L, Data = c("2026-10-01", "2026-10-01"),
+        DataFim = c("2026-10-31", "2026-11-01"), Valor = c(0.1616, 0.1616)
+      )))
+    }
+  )
+  df <- gbcbd_get_series(226, first_date = "2026-10-01", last_date = "2026-10-01",
+                         use_memoise = FALSE, be_quiet = TRUE)
+  expect_equal(nrow(df), 2L)
+})
+
+test_that("wide format keeps the period that ends last, with a warning", {
+  local_mocked_bindings(
+    gbcbd_test_internet = function() invisible(TRUE),
+    gbcbd_http_fetch_raw = tr_mock()
+  )
+
+  expect_warning(
+    df <- gbcbd_get_series(c(TR = 226), first_date = "2026-06-30",
+                           last_date = "2026-07-02", format_data = "wide",
+                           use_memoise = FALSE, be_quiet = FALSE),
+    "extra period"
+  )
+  expect_equal(names(df), c("ref_date", "TR"))
+  expect_equal(nrow(df), 3L)
+  expect_equal(df$TR[df$ref_date == as.Date("2026-07-01")], 0.1729)
+})
+
+test_that("series without DataFim keep the old four columns", {
+  local_mocked_bindings(
+    gbcbd_test_internet = function() invisible(TRUE),
+    gbcbd_http_fetch_raw = function(url, timeout = 30) {
+      make_json_resp_tr(list(value = data.frame(
+        CodigoSerie = 432L, Data = "2026-07-01", DataFim = NA, Valor = 15
+      )))
+    }
+  )
+  df <- gbcbd_get_series(432, first_date = "2026-07-01", last_date = "2026-07-01",
+                         use_memoise = FALSE, be_quiet = TRUE)
+  expect_equal(names(df), c("ref_date", "value", "id_num", "series_name"))
+})
