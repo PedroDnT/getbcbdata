@@ -98,7 +98,13 @@ Requires the suggested packages \code{future}, \code{furrr}, and
 \item{do.parallel}{Deprecated. Use \code{do_parallel} instead.}
 }
 \value{
-A tibble with the requested datasets
+A tibble with the requested datasets. In long format, a series that
+  gives each value for a period (e.g. TR, id 226, and TBF, id 253) also has
+  a \code{ref_date_end} column, and can have several rows with the same
+  \code{ref_date}: the BCB moves periods whose start day does not exist
+  (e.g. 31 June) to the 1st of the next month. The wide format and
+  \code{resample}/\code{transform} keep only the period that ends last for
+  each date, with a warning.
 }
 \description{
 Using BCB's official OData API
