@@ -168,6 +168,14 @@ query_api <- function(id, series_name, first_date, last_date, format_data,
     series_name = series_name
   )
 
+  # Some series (e.g. TR, id 226, and TBF, id 253) give each value for a
+  # period from Data to DataFim, and can hold several periods that start on
+  # the same day. Keep the period end so these rows stay distinct.
+  has_end <- !is.null(df_raw$DataFim) && any(!is.na(df_raw$DataFim))
+  if (has_end) {
+    df$ref_date_end <- as.Date(df_raw$DataFim, '%Y-%m-%d')
+  }
+
   # ensure no duplicate rows across pages
   df <- unique(df)
 
@@ -176,7 +184,20 @@ query_api <- function(id, series_name, first_date, last_date, format_data,
     if (nrow(df) > last_n) {
       df <- df[seq_len(last_n), ]
     }
-    df <- df[order(df$ref_date), ]
+    if (has_end) {
+      df <- df[order(df$ref_date, df$ref_date_end), ]
+    } else {
+      df <- df[order(df$ref_date), ]
+    }
+  }
+
+  if (has_end) {
+    df <- df[order(df$ref_date, df$ref_date_end), ]
+  }
+
+  # A transformation or a wide table needs one value per date
+  if (has_end && (format_data == 'wide' || !is.null(resample) || !is.null(transform))) {
+    df <- gbcbd_keep_standard_period(df, id = id, be_quiet = be_quiet)
   }
 
   # optional resampling and derived transformation (long data, one series)
@@ -187,10 +208,34 @@ query_api <- function(id, series_name, first_date, last_date, format_data,
 
   # change format
   if (format_data == 'wide') {
-    df$id_num <- NULL
-    df$series_name <- NULL
+    df <- df[, c('ref_date', 'value')]
     names(df) <- c('ref_date', series_name)
   }
 
   return(df)
+}
+
+#' Keeps one period per start date (the one that ends last)
+#'
+#' For TR/TBF-like series, the period that ends last is the standard
+#' one-month period; the others are the periods moved to the 1st of the month
+#' because their start day does not exist (e.g. 31 June).
+#'
+#' @noRd
+gbcbd_keep_standard_period <- function(df, id, be_quiet = FALSE) {
+  ord <- order(df$ref_date, df$ref_date_end, decreasing = c(FALSE, TRUE),
+               method = 'radix')
+  df <- df[ord, ]
+  is_dup <- duplicated(df$ref_date)
+
+  if (any(is_dup) && !be_quiet) {
+    cli::cli_warn(c(
+      "Series id={id} has {sum(is_dup)} extra period{?s} that {?starts/start} on an already used date.",
+      i = "Kept the period that ends last for each date. Use format_data = 'long' without resample/transform to get every period (column ref_date_end)."
+    ))
+  }
+
+  df <- df[!is_dup, ]
+  df$ref_date_end <- NULL
+  df
 }
